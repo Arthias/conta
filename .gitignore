@@ -1,0 +1,16 @@
+node_modules/
+.expo/
+dist/
+web-build/
+android/
+ios/
+*.apk
+*.aab
+*.jks
+*.keystore
+.env*.local
+npm-debug.*
+
+# agent context, local only (workspace convention for unpublished repos)
+CLAUDE.md
+AGENTS.md

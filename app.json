@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "Conta",
+    "slug": "conta",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "android": {
+      "package": "com.manfredi.conta",
+      "allowBackup": true,
+      "softwareKeyboardLayoutMode": "resize"
+    },
+    "ios": {
+      "bundleIdentifier": "com.manfredi.conta"
+    }
+  }
+}
