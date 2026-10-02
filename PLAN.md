@@ -87,6 +87,25 @@ reports to her boss.
 - **Deferred past v1:** goal tracking, dark mode beyond following the system
   theme, multiple concurrent activities.
 
+### Decided 2026-10-02, after Step 1 — these override §5 and §6 where they disagree
+
+- **No input bounds.** Any amount is accepted; logging 40 on a Friday instead
+  of 8 a day is the user's call. Replaces the "warn above 16" item in §6.
+- **The main screen is the month list** (user feedback 2026-10-02: a big
+  number mid-screen read as *today's* hours). Top: month name and month total,
+  fixed. Middle: this month's earlier days, scrolling, yesterday nearest the
+  bottom; empty days included so a missed day can be filled in. Bottom, fixed:
+  "Today: Friday 2" and a card with today's total, the input and Add.
+  Pulling down at the top of the day list opens a separate **past months**
+  screen (overriding §5's cut of the gesture; a visible hint names it): every
+  month back to January of last year, further if older entries exist, grouped
+  by year with totals; tap a month for its days, tap a day to edit. The
+  past-month edit confirmation (§3.5) is asked once per visit to a month.
+- **Multilingual: English, Italian, Spanish**, structured so more can be added.
+  The app follows the device language, and Android 13+'s per-app language
+  setting can override it. The default activity name/unit is stored blank and
+  translated at display time, so data contains no language.
+
 ---
 
 ## 3. Decisions to make

@@ -4,6 +4,7 @@
 
 export type ContaData = {
   schemaVersion: 1;
+  /** Empty string = "use the translated default" (src/i18n.ts). */
   activity: { name: string; unitLabel: string };
   /** ISO local date "YYYY-MM-DD" → amount. Zero is never stored. */
   entries: Record<string, number>;
@@ -13,14 +14,10 @@ export type ContaData = {
 
 export const SCHEMA_VERSION = 1;
 
-/** A single day above this needs confirming; above MAX_DAY it is refused. */
-export const SOFT_MAX_DAY = 16;
-export const MAX_DAY = 24;
-
 export function emptyData(): ContaData {
   return {
     schemaVersion: SCHEMA_VERSION,
-    activity: { name: 'Hours', unitLabel: 'hours' },
+    activity: { name: '', unitLabel: '' },
     entries: {},
     monthLabels: {},
   };
@@ -118,10 +115,19 @@ export function parseStored(raw: string): ContaData {
     }
   }
   const base = emptyData();
+  const activity = { ...base.activity, ...doc.activity };
+  // Builds before i18n stored English defaults; read them as "default" so they
+  // translate. Only ever written to test installs.
+  if (activity.name === 'Hours' && activity.unitLabel === 'hours') {
+    activity.name = '';
+    activity.unitLabel = '';
+  }
+  const monthLabels: Record<string, string> = { ...(doc.monthLabels ?? {}) };
+  for (const k of Object.keys(monthLabels)) if (monthLabels[k] === 'Hours') monthLabels[k] = '';
   return {
     schemaVersion: SCHEMA_VERSION,
-    activity: { ...base.activity, ...doc.activity },
+    activity,
     entries: doc.entries,
-    monthLabels: doc.monthLabels ?? {},
+    monthLabels,
   };
 }

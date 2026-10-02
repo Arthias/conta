@@ -1,37 +1,17 @@
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  Alert,
-  AppState,
-  KeyboardAvoidingView,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  useColorScheme,
-  View,
-} from 'react-native';
+import { Alert, AppState, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import {
-  addToDay,
-  ContaData,
-  localDateKey,
-  MAX_DAY,
-  monthKeyOf,
-  monthStats,
-  parseAmount,
-  round2,
-  setDay,
-  SOFT_MAX_DAY,
-} from './src/data';
+import { addToDay, ContaData, localDateKey, monthKeyOf, monthStats, parseAmount, setDay } from './src/data';
+import { EditDayModal } from './src/EditDayModal';
+import { useI18n } from './src/i18n';
+import { ArchiveScreen } from './src/screens/ArchiveScreen';
+import { HomeScreen } from './src/screens/HomeScreen';
+import { MonthScreen } from './src/screens/MonthScreen';
 import { loadData, saveData } from './src/storage';
-
-const fmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
-
-function monthTitle(monthKey: string): string {
-  const [y, m] = monthKey.split('-').map(Number);
-  return new Date(y, m - 1, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
-}
+import { useColors } from './src/theme';
+import { useBackHandler } from './src/ui';
 
 /** Today's local date, re-evaluated whenever the app comes back to the foreground. */
 function useToday(): string {
@@ -45,63 +25,81 @@ function useToday(): string {
   return today;
 }
 
+type Screen = { name: 'home' } | { name: 'archive' } | { name: 'month'; month: string };
+
 export default function App() {
-  const c = useColorScheme() === 'dark' ? dark : light;
+  return (
+    <SafeAreaProvider>
+      <Main />
+    </SafeAreaProvider>
+  );
+}
+
+function Main() {
+  const c = useColors();
+  const i18n = useI18n();
+  const { t } = i18n;
+  const insets = useSafeAreaInsets();
   const today = useToday();
 
   const [data, setData] = useState<ContaData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [screen, setScreen] = useState<Screen>({ name: 'home' });
   const [input, setInput] = useState('');
-  const [inputError, setInputError] = useState<string | null>(null);
+  const [inputError, setInputError] = useState(false);
   const [lastAdd, setLastAdd] = useState<{ date: string; amount: number } | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  // A past month already confirmed for editing during this visit to it.
+  const [confirmedMonth, setConfirmedMonth] = useState<string | null>(null);
 
   useEffect(() => {
     loadData().then((r) => (r.ok ? setData(r.data) : setLoadError(r.error)));
   }, []);
 
-  const commit = useCallback(async (next: ContaData) => {
-    try {
-      await saveData(next);
-      setData(next);
-      return true;
-    } catch (e) {
-      Alert.alert('Not saved', `Could not save: ${e instanceof Error ? e.message : String(e)}`);
-      return false;
-    }
+  const go = useCallback((s: Screen) => {
+    setConfirmedMonth(null);
+    setScreen(s);
   }, []);
+
+  useBackHandler(
+    useCallback(() => {
+      if (editing) return false; // the modal handles its own back press
+      if (screen.name === 'month') go({ name: 'archive' });
+      else if (screen.name === 'archive') go({ name: 'home' });
+      else return false;
+      return true;
+    }, [screen, editing, go]),
+  );
+
+  const commit = useCallback(
+    async (next: ContaData) => {
+      try {
+        await saveData(next);
+        setData(next);
+        return true;
+      } catch (e) {
+        Alert.alert(t.notSavedTitle, t.notSavedBody(e instanceof Error ? e.message : String(e)));
+        return false;
+      }
+    },
+    [t],
+  );
 
   const onAdd = useCallback(async () => {
     if (!data) return;
     const amount = parseAmount(input);
     if (amount == null) {
-      setInputError('Enter a number, like 2.5 or 2,5');
+      setInputError(true);
       return;
     }
+    setInputError(false);
     if (amount === 0) {
       setInput('');
       return;
     }
-    const newDay = round2((data.entries[today] ?? 0) + amount);
-    if (newDay > MAX_DAY) {
-      setInputError(`That would make today ${fmt.format(newDay)}, more than ${MAX_DAY}.`);
-      return;
-    }
-    setInputError(null);
-
-    const doAdd = async () => {
-      if (await commit(addToDay(data, today, amount))) {
-        setInput('');
-        setLastAdd({ date: today, amount });
-      }
-    };
-
-    if (newDay > SOFT_MAX_DAY) {
-      Alert.alert('That is a lot', `Today would be ${fmt.format(newDay)} ${data.activity.unitLabel}. Add it?`, [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Add', onPress: doAdd },
-      ]);
-    } else {
-      await doAdd();
+    if (await commit(addToDay(data, today, amount))) {
+      setInput('');
+      setLastAdd({ date: today, amount });
     }
   }, [data, input, today, commit]);
 
@@ -112,6 +110,38 @@ export default function App() {
   }, [data, lastAdd, commit]);
 
   const month = monthKeyOf(today);
+
+  const onSaveDay = useCallback(
+    (date: string, value: number) => {
+      if (!data) return;
+      const write = async () => {
+        if (await commit(setDay(data, date, value))) {
+          setEditing(null);
+          // The undo target no longer means what it says.
+          if (lastAdd?.date === date) setLastAdd(null);
+        }
+      };
+      // PLAN.md §3.5: no lock on past months, just a confirmation — asked once
+      // per visit to a month, not for every day in it.
+      const dayMonth = monthKeyOf(date);
+      if (dayMonth !== month && dayMonth !== confirmedMonth) {
+        Alert.alert(t.pastMonthTitle, t.pastMonthBody(i18n.monthTitle(dayMonth)), [
+          { text: t.cancel, style: 'cancel' },
+          {
+            text: t.save,
+            onPress: () => {
+              setConfirmedMonth(dayMonth);
+              write();
+            },
+          },
+        ]);
+      } else {
+        write();
+      }
+    },
+    [data, commit, month, confirmedMonth, lastAdd, t, i18n],
+  );
+
   const stats = useMemo(() => (data ? monthStats(data.entries, month) : null), [data, month]);
 
   if (loadError) {
@@ -119,113 +149,69 @@ export default function App() {
     // read would destroy it.
     return (
       <View style={[styles.center, { backgroundColor: c.bg }]}>
-        <Text style={[styles.h2, { color: c.text }]}>Could not read saved data</Text>
+        <Text style={[styles.h2, { color: c.text }]}>{t.loadErrorTitle}</Text>
         <Text style={{ color: c.muted, textAlign: 'center' }}>{loadError}</Text>
-        <Text style={{ color: c.muted, textAlign: 'center', marginTop: 12 }}>
-          Nothing has been changed. Please tell Bruno before using the app.
-        </Text>
+        <Text style={{ color: c.muted, textAlign: 'center', marginTop: 12 }}>{t.loadErrorBody}</Text>
       </View>
     );
   }
   if (!data || !stats) return <View style={{ flex: 1, backgroundColor: c.bg }} />;
 
-  const unit = data.activity.unitLabel;
-  const todayValue = data.entries[today] ?? 0;
+  const unit = data.activity.unitLabel || t.defaultUnit;
+  const common = { c, i18n, today, entries: data.entries, unit };
 
   return (
-    <KeyboardAvoidingView style={[styles.screen, { backgroundColor: c.bg }]}>
+    <View style={[styles.screen, { backgroundColor: c.bg, paddingTop: insets.top }]}>
       <StatusBar style="auto" />
 
-      <View style={styles.summary}>
-        <Text style={[styles.label, { color: c.muted }]}>{monthTitle(month)}</Text>
-        <Text style={[styles.total, { color: c.text }]} accessibilityLabel={`Month total ${fmt.format(stats.total)} ${unit}`}>
-          {fmt.format(stats.total)}
-        </Text>
-        <Text style={[styles.label, { color: c.muted }]}>{unit} this month</Text>
-        {stats.activeDays > 0 && (
-          <Text style={[styles.small, { color: c.muted }]}>
-            {stats.activeDays} active {stats.activeDays === 1 ? 'day' : 'days'} ·{' '}
-            {fmt.format(stats.averagePerActiveDay)} {unit} per active day
-          </Text>
-        )}
-      </View>
+      {screen.name === 'home' && (
+        <HomeScreen
+          {...common}
+          month={month}
+          stats={stats}
+          input={input}
+          inputError={inputError}
+          lastAdd={lastAdd}
+          onChangeInput={(s) => {
+            setInput(s);
+            setInputError(false);
+          }}
+          onAdd={onAdd}
+          onUndo={onUndo}
+          onEditDay={setEditing}
+          onOpenArchive={() => go({ name: 'archive' })}
+        />
+      )}
+      {screen.name === 'archive' && (
+        <ArchiveScreen
+          {...common}
+          onOpenMonth={(m) => go({ name: 'month', month: m })}
+          onBack={() => go({ name: 'home' })}
+        />
+      )}
+      {screen.name === 'month' && (
+        <MonthScreen
+          {...common}
+          month={screen.month}
+          onEditDay={setEditing}
+          onBack={() => go({ name: 'archive' })}
+        />
+      )}
 
-      <View style={[styles.card, { backgroundColor: c.card }]}>
-        <Text style={[styles.label, { color: c.muted }]}>Today</Text>
-        <Text style={[styles.today, { color: c.text }]}>
-          {fmt.format(todayValue)} {unit}
-        </Text>
-
-        <View style={styles.row}>
-          <TextInput
-            style={[styles.input, { color: c.text, borderColor: inputError ? c.error : c.border }]}
-            value={input}
-            onChangeText={(t) => {
-              setInput(t);
-              setInputError(null);
-            }}
-            onSubmitEditing={onAdd}
-            keyboardType="decimal-pad"
-            placeholder="0"
-            placeholderTextColor={c.muted}
-            accessibilityLabel={`${unit} to add to today`}
-            returnKeyType="done"
-          />
-          <Pressable
-            style={({ pressed }) => [styles.button, { backgroundColor: c.accent, opacity: pressed ? 0.7 : 1 }]}
-            onPress={onAdd}
-            accessibilityRole="button"
-          >
-            <Text style={styles.buttonText}>Add</Text>
-          </Pressable>
-        </View>
-
-        {inputError && <Text style={[styles.small, { color: c.error }]}>{inputError}</Text>}
-
-        {lastAdd && (
-          <Pressable onPress={onUndo} accessibilityRole="button" style={styles.undo}>
-            <Text style={{ color: c.accent }}>
-              Added {fmt.format(lastAdd.amount)} · Undo
-            </Text>
-          </Pressable>
-        )}
-      </View>
-    </KeyboardAvoidingView>
+      <EditDayModal
+        date={editing}
+        value={editing ? (data.entries[editing] ?? 0) : 0}
+        unit={unit}
+        i18n={i18n}
+        onSave={onSaveDay}
+        onClose={() => setEditing(null)}
+      />
+    </View>
   );
 }
 
-const light = {
-  bg: '#F6F5F2',
-  card: '#FFFFFF',
-  text: '#1A1A1A',
-  muted: '#6B6B6B',
-  border: '#D0CEC8',
-  accent: '#1F6F8B',
-  error: '#B3261E',
-};
-const dark: typeof light = {
-  bg: '#121212',
-  card: '#1E1E1E',
-  text: '#F2F2F2',
-  muted: '#A0A0A0',
-  border: '#3A3A3A',
-  accent: '#6CB8D4',
-  error: '#F2B8B5',
-};
-
 const styles = StyleSheet.create({
-  screen: { flex: 1, padding: 20, paddingTop: 64, justifyContent: 'space-between' },
+  screen: { flex: 1 },
   center: { flex: 1, padding: 24, justifyContent: 'center', alignItems: 'center' },
-  summary: { alignItems: 'center', marginTop: 24 },
-  label: { fontSize: 16 },
-  total: { fontSize: 88, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  small: { fontSize: 14, marginTop: 8 },
   h2: { fontSize: 20, fontWeight: '600', marginBottom: 8 },
-  card: { borderRadius: 16, padding: 20, marginBottom: 16 },
-  today: { fontSize: 28, fontWeight: '600', marginBottom: 16, fontVariant: ['tabular-nums'] },
-  row: { flexDirection: 'row', gap: 12 },
-  input: { flex: 1, borderWidth: 1, borderRadius: 12, paddingHorizontal: 16, fontSize: 24, height: 56 },
-  button: { borderRadius: 12, paddingHorizontal: 28, justifyContent: 'center', height: 56 },
-  buttonText: { color: '#FFFFFF', fontSize: 18, fontWeight: '600' },
-  undo: { marginTop: 12, paddingVertical: 4 },
 });

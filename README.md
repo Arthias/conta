@@ -3,14 +3,19 @@
 Log a number of hours per day, see the monthly total. One user, sideloaded APK.
 Design and rationale: [PLAN.md](PLAN.md).
 
-**Status:** Step 1 of PLAN.md §4 built — one screen: add to today, today's
-total, this month's total with active days and per-active-day average.
+**Status:** Steps 1–2 of PLAN.md §4 built, and most of Step 4. Main screen:
+month total in the header, this month's days as a list, today's total and the
+add box at the bottom. Tap any day to edit it. Pull down at the top of the list
+for a past-months screen (any month, by year). English, Italian and
+Spanish (`src/i18n.ts` — adding a language is one dictionary plus one entry in
+`app.json`).
 
 ## Stack
 
 Expo SDK 57 (managed) + React Native 0.86 + TypeScript, same versions as Sotto.
 Storage is one versioned JSON document in AsyncStorage (`src/storage.ts`); all
-logic is pure functions in `src/data.ts` and tested in `__tests__/`.
+logic is pure functions in `src/data.ts` and `src/history.ts`, tested in
+`__tests__/`.
 
 ## Commands
 

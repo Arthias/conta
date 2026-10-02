@@ -64,11 +64,11 @@ describe('writes', () => {
 
   it('snapshots the activity name the first time a month is written', () => {
     let d = setDay(emptyData(), '2026-10-01', 1);
-    expect(d.monthLabels['2026-10']).toBe('Hours');
+    expect(d.monthLabels['2026-10']).toBe('');
     d = { ...d, activity: { ...d.activity, name: 'Lessons' } };
     d = setDay(d, '2026-10-02', 1);
     d = setDay(d, '2026-11-01', 1);
-    expect(d.monthLabels).toEqual({ '2026-10': 'Hours', '2026-11': 'Lessons' });
+    expect(d.monthLabels).toEqual({ '2026-10': '', '2026-11': 'Lessons' });
   });
 });
 
@@ -103,6 +103,25 @@ describe('parseStored', () => {
   it('round-trips a saved document', () => {
     const d = addToDay(emptyData(), '2026-10-02', 2.5);
     expect(parseStored(JSON.stringify(d))).toEqual(d);
+  });
+
+  it('reads pre-i18n English defaults as "use the translated default"', () => {
+    const old = {
+      schemaVersion: 1,
+      activity: { name: 'Hours', unitLabel: 'hours' },
+      entries: { '2026-10-02': 2 },
+      monthLabels: { '2026-10': 'Hours' },
+    };
+    const d = parseStored(JSON.stringify(old));
+    expect(d.activity).toEqual({ name: '', unitLabel: '' });
+    expect(d.monthLabels).toEqual({ '2026-10': '' });
+  });
+
+  it('keeps a name the user chose', () => {
+    const d = parseStored(
+      JSON.stringify({ ...emptyData(), activity: { name: 'Lessons', unitLabel: 'lessons' } }),
+    );
+    expect(d.activity).toEqual({ name: 'Lessons', unitLabel: 'lessons' });
   });
 
   it.each([

@@ -7,11 +7,23 @@
     "userInterfaceStyle": "automatic",
     "android": {
       "package": "com.manfredi.conta",
-      "allowBackup": true,
-      "softwareKeyboardLayoutMode": "resize"
+      "allowBackup": true
     },
     "ios": {
       "bundleIdentifier": "com.manfredi.conta"
-    }
+    },
+    "plugins": [
+      [
+        "expo-localization",
+        {
+          "supportedLocales": [
+            "en",
+            "it",
+            "es"
+          ],
+          "allowDynamicLocaleChangesAndroid": true
+        }
+      ]
+    ]
   }
 }
