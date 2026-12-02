@@ -46,9 +46,6 @@ export function HomeScreen(p: Props) {
 
   const days = monthDays(p.month, p.today);
 
-  // Re-anchor on yesterday when the day changes (a row was added).
-  useEffect(() => setPositioned(false), [p.today]);
-
   // The list shrinks when the keyboard opens; keep the latest days in view.
   useEffect(() => {
     scrollRef.current?.scrollToEnd({ animated: false });
@@ -76,11 +73,13 @@ export function HomeScreen(p: Props) {
         contentContainerStyle={styles.list}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
+        // Hidden only until the first scroll to the bottom. Never hide it again:
+        // when every row fits on screen, a new day does not change the content
+        // size, this never fires, and the list stayed invisible until restart.
+        // Rows only change size when a day is added, so always re-anchor.
         onContentSizeChange={() => {
-          if (!positioned) {
-            scrollRef.current?.scrollToEnd({ animated: false });
-            setPositioned(true);
-          }
+          scrollRef.current?.scrollToEnd({ animated: false });
+          setPositioned(true);
         }}
         refreshControl={
           <RefreshControl
