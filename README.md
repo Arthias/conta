@@ -92,3 +92,7 @@ one.
 An entry is one key per day: a local date (`YYYY-MM-DD`) mapped to a decimal
 number. Months are never stored as objects; each one is a filter over those
 keys.
+
+## License
+
+[MIT](LICENSE)
