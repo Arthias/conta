@@ -1,17 +1,17 @@
 ---
 tags: [conta, android, planning, v1]
-status: draft
-last_updated: 2026-10-02
+status: planned
+last_updated: 2026-12-18
 ---
 
 # Conta — v1 plan
 
-> **Status: `planned`, Step 1 of §4 built (2026-10-02).** Everything beyond Step 1 is still intent, not as-built.
+> **Status: `planned`.** The original design document. What is actually built is in [README.md](README.md); §2's "Decided 2026-10-02" list records where the build departed from this plan.
 
 A small Android app to log a number of hours per day against one activity, and
-report a monthly total. Built for one user (Bruno's wife, a swimming instructor
-who reports a single monthly figure to her boss), but deliberately generic: no
-string, screen or field in the app knows anything about swimming.
+report a monthly total. Built for one user, who reports a single monthly figure of hours to her boss,
+but deliberately generic: no string, screen or field in the app knows anything
+about her job.
 
 ---
 
@@ -24,20 +24,20 @@ speaker. It replaces the placeholder `DayTally`, which meant nothing to her.
 
 Two practical caveats, neither of which blocks anything now:
 
-- **If he ever publishes it, check availability before getting attached.** The
+- **If it is ever published, check availability before getting attached.** The
   Play Store display name and the Android package id both need checking at that
   point — a short, common word is exactly the kind of name that is already
   taken. v1 is a sideload to one phone (§3.1), so nothing depends on this yet.
 - **"Conta" is a common word, so a bare search will be noisy** and will not tell
-  him much. The display name does not have to be globally unique; the **package
+  you much. The display name does not have to be globally unique; the **package
   id does**, and that is the thing to actually verify.
 
 **Package id chosen: `com.manfredi.conta`** (same string for the Expo
 `android.package`, and for `ios.bundleIdentifier` if iOS ever happens). Reasoning:
-`com.conta.app` would follow Sotto's `com.sotto.app` pattern, but on a word this
-common it is a poor bet and implies a domain that is not his. Namespacing under
-his own surname is unlikely to collide and needs no domain purchase. This is a
-suggestion, not a decision he is locked into — it is a one-line change until the
+`com.conta.app` would follow the developer's usual `com.<name>.app` pattern, but on a word this
+common it is a poor bet and implies a domain nobody owns here. Namespacing under
+the developer's surname is unlikely to collide and needs no domain purchase. This is a
+suggestion, not a locked-in decision — it is a one-line change until the
 first Play Console upload, after which the package id is permanent.
 
 ---
@@ -114,14 +114,14 @@ reports to her boss.
 
 | Option | Pros | Cons |
 |---|---|---|
-| **Expo + React Native (managed)** | Bruno already has RN/Expo/TS experience from Sotto — by far the largest factor for a one-person project. `expo-router`, AsyncStorage, share sheet all first-party. EAS Build produces a signed APK from the cloud with no local Android toolchain. `expo-updates` lets a JS bug be fixed over the air without touching her phone again. | ~25–30 MB APK for an app that stores 10 KB/year. EAS build queue latency on the free tier. One more SDK upgrade treadmill (Expo bumps major versions ~2×/year); skipping upgrades for 18 months then jumping is painful. |
+| **Expo + React Native (managed)** | The developer already has RN/Expo/TS experience from another app — by far the largest factor for a one-person project. `expo-router`, AsyncStorage, share sheet all first-party. EAS Build produces a signed APK from the cloud with no local Android toolchain. `expo-updates` lets a JS bug be fixed over the air without touching her phone again. | ~25–30 MB APK for an app that stores 10 KB/year. EAS build queue latency on the free tier. One more SDK upgrade treadmill (Expo bumps major versions ~2×/year); skipping upgrades for 18 months then jumping is painful. |
 | **Bare React Native** | Full native control. | All of Expo's costs plus a local Gradle/Android SDK setup to maintain, and no OTA updates without wiring them yourself. No upside here — nothing in this app needs a custom native module. |
-| **Native Kotlin + Compose** | Smallest, fastest, longest-lived. Android auto-backup and the system theme are free and idiomatic. No JS runtime, no Expo upgrade cycle. Arguably the *lowest* long-run maintenance for a tiny app. | Bruno is not primarily an Android developer. Compose + Room + Gradle is a real learning investment, and the one lesson from Sotto's 2026-09 rescope is that the Kotlin path cost more than expected. Paying that again for an app this small is hard to justify. |
+| **Native Kotlin + Compose** | Smallest, fastest, longest-lived. Android auto-backup and the system theme are free and idiomatic. No JS runtime, no Expo upgrade cycle. Arguably the *lowest* long-run maintenance for a tiny app. | The developer is not primarily an Android developer. Compose + Room + Gradle is a real learning investment, and the lesson from an earlier project's rescope is that the Kotlin path cost more than expected. Paying that again for an app this small is hard to justify. |
 | **Installable PWA** | Lowest install friction of all — send a URL, "Add to Home Screen", done. No store, no APK, no signing. Fast to build and deploy. | **Storage is the killer.** IndexedDB/localStorage in a home-screen PWA can be evicted by the system under storage pressure, and is wiped if she ever clears browsing data. Given that §3.3 identifies data durability as this app's single weakest point versus Keep, choosing the option with the least durable storage and no access to Android auto-backup is the wrong trade. Also no share-sheet reliability guarantees. |
 
 **Recommendation: Expo + React Native, managed workflow.** The deciding factor
 is not technical merit — Kotlin is arguably the better long-term fit for an app
-this small — it is that Bruno can build this in evenings with skills he already
+this small — it is that the developer can build this in evenings with skills they already
 has, and `expo-updates` means a bug found in month three does not require
 physical access to her phone.
 
@@ -153,7 +153,7 @@ The data is tiny: one decimal number per day, roughly 365 numbers and under
 |---|---|---|
 | **AsyncStorage, one JSON document** | Simplest thing that works. Zero schema, zero migrations, zero native dependency beyond what Expo ships. The whole dataset fits comfortably in memory, so every view — month total, average, archive — is a plain JS reduce over an object. Trivially serialisable, which makes export/import in §3.3 nearly free. | No queries, no transactions. A corrupt write loses the whole document rather than one row. Does not scale — but "does not scale" is irrelevant at 10 KB/year. |
 | **SQLite (`expo-sqlite`)** | A real table, real transactions, indexed date queries, and a natural home for edit history if that is ever wanted. | A schema and a migration path to maintain for data that fits in a text field. Export becomes a serialisation step rather than a file copy. Genuinely the right answer for a multi-activity app with history — and that is explicitly deferred. |
-| **Flat JSON file (`expo-file-system`)** | Same simplicity as AsyncStorage, plus the file is directly shareable for backup. | Write atomicity is now Bruno's problem (write-temp-then-rename). AsyncStorage already handles per-key durability. No real gain. |
+| **Flat JSON file (`expo-file-system`)** | Same simplicity as AsyncStorage, plus the file is directly shareable for backup. | Write atomicity is now the developer's problem (write-temp-then-rename). AsyncStorage already handles per-key durability. No real gain. |
 
 **Does monthly archiving push toward a table?** No. An "archive" here is a
 read-only *view* over the same flat map of dates, filtered by month prefix.
@@ -234,7 +234,7 @@ month regardless. The exposure is the day-level detail, not the total.
   No notes, no categories, no timestamps. The date string is the key, which
   means month filtering is a `startsWith('2026-10')` and sorting is lexical.
 - **No domain vocabulary anywhere.** The default activity name is a neutral
-  placeholder, not "Swimming lessons". The data model has no concept of
+  placeholder, not "Yoga classes". The data model has no concept of
   lessons, students, pools or classes.
 
 **Renaming, which the original spec correctly flagged.** Two approaches:
@@ -256,7 +256,7 @@ to rename.
 
 **Open question, deliberately not decided here: hours or lessons?**
 
-A swimming instructor may well think in lessons rather than hours — "I did four
+Someone who teaches may well think in lessons rather than hours — "I did four
 lessons today" is a more natural thing to count than "I did three hours". There
 are three positions:
 
@@ -275,7 +275,7 @@ are three positions:
 label serves the genericity goal for one text field and zero model complexity,
 and a conversion factor is a bug waiting to happen.
 
-**But that is the wrong question to answer in a document.** Bruno should ask her
+**But that is the wrong question to answer in a document.** The developer should ask her
 directly, before building: *what number does your boss actually want, and what
 do you count in your head?* If the answers differ, the app needs to hold hours
 and she needs to not be doing mental arithmetic — which probably means a lessons
